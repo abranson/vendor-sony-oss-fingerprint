@@ -446,9 +446,11 @@ void BiometricsFingerprint::AuthenticateAsync() {
     }
 
     mTrustlet.SetSpiState(0);
-    rc = mTrustlet.FinalizeIdentify();
+    const int finalizeRc = mTrustlet.FinalizeIdentify();
 
-    ALOGE_IF(rc, "%s: Failed to finish identify, rc = %d", __func__, rc);
+    ALOGE_IF(finalizeRc, "%s: Failed to finish identify, rc = %d", __func__, finalizeRc);
+    if (!rc)
+        rc = finalizeRc;
 
     // Clear challenge:
     mOperationId = 0;
@@ -463,22 +465,10 @@ void BiometricsFingerprint::AuthenticateAsync() {
         ALOGI("%s: Finalizing with error %d", __func__, rc);
         NotifyError(FingerprintError::ERROR_UNABLE_TO_PROCESS);
     } else if (done) {
-        ALOGI("Authentication successful: fid = %d, score = %d",
-              identify_result.match_id,
-              identify_result.score);
+        ALOGI("Authentication successful: fid = %d", identify_result.match_id);
 
-        ALOGD(
-            "Authentication match result: hwid=%d, cov=%d, quality=%d, score=%d,"
-            " index=%d, template_cnt=%d, learn_update=%d, capture_time=%d, identify_time=%d",
-            identify_result.sensor_hwid,
-            identify_result.cov,
-            identify_result.quality,
-            identify_result.score,
-            identify_result.index,
-            identify_result.template_cnt,
-            identify_result.learn_update,
-            identify_result.capture_time,
-            identify_result.identify_time);
+        ALOGD("Authentication match result: response_size=%d raw_status=%d",
+              identify_result.returned_size, identify_result.raw_status);
 
         if (identify_result.hat.challenge)
             ALOGD("Result for challenge %lu: hmac timestamp = %lu user_id = %lu ",

@@ -129,18 +129,16 @@ typedef struct {
     uint32_t status;
     uint32_t set_to_1;
     uint32_t returned_size;
-    uint32_t template_cnt;
-    uint32_t capture_time;
-    uint32_t identify_time;
-    uint32_t score;
-    uint32_t index;
-    uint32_t learn_update;
-    uint32_t noidea;
-    uint32_t cov;
-    uint32_t quality;
-    uint32_t sensor_hwid;
     hw_auth_token_t hat;
+    uint32_t raw_status;
 } identify_result_t;
+
+/* Preserve the original 128-byte ION allocation while parsing the short
+ * response written by the current Egistec trustlet. */
+typedef struct {
+    uint8_t data[0x80];
+} identify_buffer_t;
+static_assert(sizeof(identify_buffer_t) == 0x80, "unexpected identify buffer size");
 
 class EGISAPTrustlet : public QSEETrustlet {
    protected:

@@ -2,6 +2,7 @@
 
 #include "FormatException.hpp"
 
+#include <errno.h>
 #include <string.h>
 
 #define LOG_TAG "FPC ET"
@@ -426,13 +427,45 @@ int EGISAPTrustlet::Identify(uint32_t gid, uint64_t opid, identify_result_t &ide
     req.buffer_size = sizeof(opid);
     *reinterpret_cast<uint64_t *>(req.data) = opid;
 
-    TypedIonBuffer<identify_result_t> ionBuffer;
+    TypedIonBuffer<identify_buffer_t> ionBuffer;
 
     int rc = CAPTURE_ERROR(SendModifiedCommand(api, ionBuffer, CommandId::Identify, gid));
     if (rc)
         return rc;
 
-    memcpy(&identify_result, ionBuffer(), sizeof(identify_result));
+    const uint32_t returned = std::min<uint32_t>(api.Base().extra_buffer_size,
+                                                 sizeof(identify_buffer_t));
+    const uint8_t *raw = ionBuffer()->data;
+
+    identify_result = {};
+    if (returned < 8) {
+        ALOGE("%s: Identify returned only %u bytes", __func__, returned);
+        return -EBADMSG;
+    }
+
+    memcpy(&identify_result.match_id, raw, sizeof(uint32_t));
+    memcpy(&identify_result.raw_status, raw + 4, sizeof(uint32_t));
+
+    constexpr size_t hatOffset = 0x10;
+    uint32_t hatSize = 0;
+    if (returned >= hatOffset)
+        memcpy(&hatSize, raw + 0xc, sizeof(hatSize));
+    identify_result.returned_size = hatSize;
+
+    const bool hasHat = hatSize == sizeof(hw_auth_token_t)
+        && returned >= hatOffset + hatSize;
+    if (hasHat)
+        memcpy(&identify_result.hat, raw + hatOffset, sizeof(hw_auth_token_t));
+
+    if (identify_result.match_id != 0 && opid != 0 && !hasHat) {
+        ALOGE("%s: crypto match has no complete HAT (size=%u, returned=%u)",
+              __func__, hatSize, returned);
+        return -EBADMSG;
+    }
+    identify_result.status = identify_result.raw_status;
+    ALOGI("%s: match_id = %u, raw status = %u, HAT size = %u -> %s",
+          __func__, identify_result.match_id, identify_result.raw_status,
+          hatSize, identify_result.match_id ? "match" : "no match");
     return 0;
 }
 
